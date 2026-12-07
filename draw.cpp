@@ -1,15 +1,35 @@
 #include "draw.h"
 #include <limits.h>
 
-Draw::Draw(Canvas *canvas, Track *track) {
-    this->canvas = canvas;
+Draw::Draw(Track *track, int cols, int rows) {
     this->track = track;
+    canvas = NULL;
+    min = NULL;
+    max = NULL;
     start = 0;
     ppp = 4096*8;
     vscale = 1;
     num_pixel = 0;
     last_dropped = 0;
-    pan_step = canvas->width * 0.1;
+    resize(cols, rows);
+}
+
+Draw::~Draw(void) {
+    delete canvas;
+    free(min);
+    free(max);
+}
+
+// Each cell holds a 2x4 braille dot matrix.
+void Draw::resize(int cols, int rows) {
+    std::lock_guard<std::mutex> lock(mutex);
+    cols = std::max(cols, 1);
+    rows = std::max(rows, 1);
+    delete canvas;
+    free(min);
+    free(max);
+    canvas = new Canvas(cols * 2, rows * 4);
+    pan_step = std::max(canvas->width * 0.1, 1.0);
     min = (uint8_t *)calloc(canvas->width, sizeof(uint8_t));
     max = (uint8_t *)calloc(canvas->width, sizeof(uint8_t));
 }

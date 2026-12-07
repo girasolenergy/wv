@@ -1,24 +1,25 @@
-CC		:= g++
+CC		:= cc
+CXX		:= g++
 CFLAGS	:= -I. -g
-CXXFLAGS:= -fpermissive -std=c++17
-LDLIBS	:= -lm -lpthread -lstdc++fs
+CXXFLAGS:= -I. -g -std=c++17
+LDLIBS	:= -lm -lpthread
 
-SOURCES	:= $(wildcard *.cpp) $(wildcard termbox/*.c) 
-OBJS	:= $(patsubst %.cpp, %.o, $(SOURCES))
-HEADERS := $(patsubst %.cpp, %.h, $(SOURCES))
+CXX_SOURCES	:= $(wildcard *.cpp)
+C_SOURCES	:= termbox2_impl.c
+OBJS	:= $(CXX_SOURCES:.cpp=.o) $(C_SOURCES:.c=.o)
 TARGET	:= wv
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS) $(HEADERS)
-	$(CC) $(CFLAGS) $(CXXFLAGS) -o $@ $(OBJS) $(LDLIBS)
+$(TARGET): $(OBJS)
+	$(CXX) $(CXXFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-run: $(TARGET)
-	#./$(TARGET) data.raw
+$(OBJS): $(wildcard *.h)
 
 install:
 	cp $(TARGET) /usr/local/sbin/
 
 clean:
-	rm *.o
-	rm $(TARGET)
+	rm -f *.o $(TARGET)
+
+.PHONY: all install clean

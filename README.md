@@ -55,14 +55,16 @@ $ pw-record -P '{ stream.capture.sink=true }' --target <sink-node-name> --format
 * `i`, `o` – zoom in/out on the time axis
 * `I`, `O` – zoom in/out on the amplitude axis
 * `p` – pause rendering
-* `q` – quit
+* `q`, `Ctrl-C` – quit
+
+The display follows terminal resizes.
 
 ## Third‑party code
 
 The following source files were copied from other open‑source projects and remain under their respective MIT licenses:
 
 * `argparse.hpp` &ndash; from [p-ranav/argparse](https://github.com/p-ranav/argparse).
-* The `termbox/` directory &ndash; from [nsf/termbox](https://github.com/nsf/termbox).
+* `termbox2.h` &ndash; v2.7.0 from [termbox/termbox2](https://github.com/termbox/termbox2).
 
 Refer to the comments in each file for details.
 

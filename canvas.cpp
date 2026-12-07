@@ -32,6 +32,6 @@ void Canvas::draw(void) {
     for (int x = 0; x < width / 2; x++)
         for (int y = 0; y < height / 4; y++) {
             uint32_t ch = buff[y * width / 2 + x];
-            tb_change_cell(x, y, ch, TB_DEFAULT, TB_DEFAULT);
+            tb_set_cell(x, y, ch, TB_DEFAULT, TB_DEFAULT);
         }
 }
