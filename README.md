@@ -54,7 +54,7 @@ $ pw-record -P '{ stream.capture.sink=true }' --target <sink-node-name> --format
 * `h`, `l` – pan waveform left or right
 * `i`, `o` – zoom in/out on the time axis
 * `I`, `O` – zoom in/out on the amplitude axis
-* `p` – pause rendering
+* `p` – pause/resume taking in new data (input read while paused is discarded)
 * `q`, `Ctrl-C` – quit
 
 The display follows terminal resizes.
