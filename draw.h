@@ -18,6 +18,7 @@ class Draw {
         uint32_t start, ppp, pan_step;
         float vscale;
         uint32_t num_pixel;
+        uint64_t last_dropped;
         uint8_t *min;
         uint8_t *max;
         std::mutex mutex;

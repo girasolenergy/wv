@@ -1,33 +1,44 @@
 #include "track.h"
 
-Track::Track(uint32_t num_block) {
-    blocks.reserve(num_block);
+Track::Track(uint64_t max_len) {
     len = 0;
+    dropped = 0;
+    this->max_len = max_len;
+}
+
+Track::~Track(void) {
+    for (Block *blk : blocks)
+        delete blk;
 }
 
 int Track::append_block(Block *block) {
-    mutex.lock();
+    std::lock_guard<std::mutex> lock(mutex);
     len += block->len;
     blocks.push_back(block);
-    mutex.unlock();
-    
+    // drop whole blocks from the head while the rest still covers max_len
+    while (max_len > 0 && blocks.size() > 1 && len - blocks.front()->len >= max_len) {
+        Block *old = blocks.front();
+        blocks.pop_front();
+        len -= old->len;
+        dropped += old->len;
+        delete old;
+    }
+
     return 0;
 }
 
 uint32_t Track::get_len(void) {
-    //uint32_t num = 0;
-    //for (uint32_t i = 0; i < blocks.size(); i++) {
-    //    num += blocks[i]->len;
-    //}
-    //return num;
-    mutex.lock();
-    uint32_t ret = len;
-    mutex.unlock();
-    return ret;
+    std::lock_guard<std::mutex> lock(mutex);
+    return len;
+}
+
+uint64_t Track::get_dropped(void) {
+    std::lock_guard<std::mutex> lock(mutex);
+    return dropped;
 }
 
 int Track::get_blkadd_from_idx(uint32_t idx, uint32_t &blk_idx, uint32_t &blk_sample_idx) {
-    if (idx >= get_len())
+    if (idx >= len)
         return -1;
     blk_idx = 0;
     while (idx >= blocks[blk_idx]->len) {
@@ -101,6 +112,7 @@ void Track::get_range_minmax(uint32_t &blk_idx, uint32_t &blk_sample_idx, uint32
 }
 
 uint32_t Track::get_disp_data(uint32_t start_sample_idx, uint32_t sample_per_pixel, uint32_t num_pixel, uint8_t *min, uint8_t *max) {
+    std::lock_guard<std::mutex> lock(mutex);
     uint32_t blk_idx, blk_sample_idx;
     int ret = get_blkadd_from_idx(start_sample_idx, blk_idx, blk_sample_idx);
     if (ret == -1)

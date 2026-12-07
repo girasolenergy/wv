@@ -8,6 +8,7 @@ Draw::Draw(Canvas *canvas, Track *track) {
     ppp = 4096*8;
     vscale = 1;
     num_pixel = 0;
+    last_dropped = 0;
     pan_step = canvas->width * 0.1;
     min = (uint8_t *)calloc(canvas->width, sizeof(uint8_t));
     max = (uint8_t *)calloc(canvas->width, sizeof(uint8_t));
@@ -17,6 +18,11 @@ void Draw::dodraw(void) {
     mutex.lock();
     tb_clear();
     canvas->clear();
+    // keep the view on the same data when old samples have been discarded
+    uint64_t dropped = track->get_dropped();
+    uint64_t shift = dropped - last_dropped;
+    last_dropped = dropped;
+    start = (start > shift) ? start - shift : 0;
     num_pixel = track->get_disp_data(start, ppp, canvas->width, min, max);
     int height = canvas->height;
     for (int i = 0; i < num_pixel; i++) {
@@ -35,13 +41,13 @@ void Draw::dodraw(void) {
 }
 
 void Draw::pan(int direction) {
+    uint64_t step = (uint64_t)this->pan_step * this->ppp;
     if (direction == 1) {
-        if (this->start > INT_MAX - this->pan_step * this->ppp)
+        if ((uint64_t)this->start + step > INT_MAX)
             return;
-        this->start += this->pan_step * this->ppp;
+        this->start += step;
     } else if (direction == -1) {
-        this->start -= this->pan_step * this->ppp;
-        this->start = std::max(this->start, (uint32_t)0);
+        this->start = (this->start > step) ? this->start - step : 0;
     }
 }
 
@@ -56,8 +62,8 @@ void Draw::zoomx(int direction) {
         if (ppp >= INT_MAX / 2)
             return;
         ppp *= 2;
-        start -= (canvas->width * 0.5 / 2) * ppp;
-        start = std::max(start, (uint32_t)0);
+        double step = (canvas->width * 0.5 / 2) * (double)ppp;
+        start = (start > step) ? (uint32_t)(start - step) : 0;
     }
 }
 
