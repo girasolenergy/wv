@@ -7,17 +7,20 @@
 #include <chrono>
 #include <queue>
 #include <thread>
+#include <atomic>
 #include "canvas.h"
 #include "block.h"
 #include "track.h"
-#include "termbox/termbox.h"
+#include "termbox2.h"
 #include "draw.h"
 #include "argparse.hpp"
 
 
 // Read frames of `channels` interleaved samples and keep only channel `ch`.
 // Samples are stored as unsigned 8 bit (128 = zero) regardless of input width.
-void read_wav(FILE *fd, Draw *draw, Track *track, uint32_t buf_len, bool &doread, int bit, int channels, int ch) {
+// Runs in its own thread and never touches the terminal: it only appends to
+// the track and raises `dirty` so that the main loop redraws.
+void read_wav(FILE *fd, Track *track, uint32_t buf_len, std::atomic<bool> &doread, std::atomic<bool> &dirty, int bit, int channels, int ch) {
     int sample_size = bit / 8;
     size_t frame_size = (size_t)sample_size * channels;
     uint8_t *raw = (uint8_t *)malloc(frame_size * buf_len);
@@ -37,7 +40,7 @@ void read_wav(FILE *fd, Draw *draw, Track *track, uint32_t buf_len, bool &doread
             }
             Block *block = new Block(buf, ret);
             track->append_block(block);
-            draw->dodraw();
+            dirty = true;
         }
         if (ret < buf_len) {
             break;
@@ -46,45 +49,38 @@ void read_wav(FILE *fd, Draw *draw, Track *track, uint32_t buf_len, bool &doread
     free(raw);
 }
 
-void read_key(Draw *draw, bool &doread) {
-    while (true) {
-        struct tb_event ev;
-        int ret = tb_poll_event(&ev);
-        if (ret == TB_EVENT_KEY) {
-            uint32_t key = ev.ch;
- 
-            switch (key) {
-                case 'q':
-                    tb_shutdown();
-                    exit(0);
-                    break;
-                case 'i':
-                    draw->zoomx(1);
-                    break;
-                case 'o':
-                    draw->zoomx(-1);
-                    break;
-                case 'l':   // pan right
-                    draw->pan(1);
-                    break;
-                case 'h':
-                    draw->pan(-1);
-                    break;
-                case 'I':   // zoom vertically
-                    draw->zoomy(1);
-                    break;
-                case 'O':
-                    draw->zoomy(-1);
-                    break;
-                case 'p':   // pause
-                    doread = !doread;
-                    break;
-                default:
-                    break;
-            }
-            draw->dodraw();
-        }
+// Returns false when the user asked to quit.
+bool handle_key(const struct tb_event &ev, Draw *draw, std::atomic<bool> &doread) {
+    if (ev.key == TB_KEY_CTRL_C)
+        return false;
+    switch (ev.ch) {
+        case 'q':
+            return false;
+        case 'i':
+            draw->zoomx(1);
+            break;
+        case 'o':
+            draw->zoomx(-1);
+            break;
+        case 'l':   // pan right
+            draw->pan(1);
+            break;
+        case 'h':
+            draw->pan(-1);
+            break;
+        case 'I':   // zoom vertically
+            draw->zoomy(1);
+            break;
+        case 'O':
+            draw->zoomy(-1);
+            break;
+        case 'p':   // pause
+            doread = !doread;
+            break;
+        default:
+            break;
     }
+    return true;
 }
 
 
@@ -167,25 +163,40 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    tb_init();
-    tb_select_input_mode(TB_INPUT_CURRENT);
-    int win_w = tb_width();
-    int win_h = tb_height();
+    int rv = tb_init();
+    if (rv != TB_OK) {
+        std::cerr << "Failed to initialize terminal: " << tb_strerror(rv) << std::endl;
+        return 1;
+    }
     Track track((uint64_t)(keep * rate));
-	Canvas canvas(win_w * 2, win_h * 4);
-    Draw draw(&canvas, &track);
+    Draw draw(&track, tb_width(), tb_height());
 
-    bool doread = true;
+    std::atomic<bool> doread(true);
+    std::atomic<bool> dirty(true);
     uint32_t buf_len = 1<<14;    // trade off between effiency and wave update rate
-    std::thread th1(read_wav, fd, &draw, &track, buf_len, std::ref(doread), bit, channels, ch);
-    std::thread th2(read_key, &draw, std::ref(doread));
-    
-	while (true) {
-        sleep(1);
+    std::thread reader(read_wav, fd, &track, buf_len, std::ref(doread), std::ref(dirty), bit, channels, ch);
+    reader.detach();    // may block in fread forever; the process exits without joining
+
+    // All termbox calls stay on this thread: termbox2 is not thread safe and
+    // reallocates its cell buffers on resize while polling events.
+    const int frame_ms = 30;
+    bool running = true;
+    while (running) {
+        struct tb_event ev;
+        rv = tb_peek_event(&ev, frame_ms);
+        if (rv == TB_OK) {
+            if (ev.type == TB_EVENT_KEY) {
+                running = handle_key(ev, &draw, doread);
+            } else if (ev.type == TB_EVENT_RESIZE) {
+                draw.resize(ev.w, ev.h);
+            }
+            dirty = true;
+        }
+        if (running && dirty.exchange(false)) {
+            draw.dodraw();
+        }
     }
 
-    th1.join();
-    th2.join();
-
-    return 0;
+    tb_shutdown();
+    exit(0);    // skip destructors: the detached reader may still use the track
 }

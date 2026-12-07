@@ -4,11 +4,14 @@
 #include <mutex>
 #include "canvas.h"
 #include "track.h"
-#include "termbox/termbox.h"
+#include "termbox2.h"
 
 class Draw {
     public:
-        Draw(Canvas *canvas, Track *track);
+        // cols, rows: terminal size in cells
+        Draw(Track *track, int cols, int rows);
+        ~Draw(void);
+        void resize(int cols, int rows);
         void dodraw(void);
         void pan(int);
         void zoomx(int);

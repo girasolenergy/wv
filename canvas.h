@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <time.h>
-#include "termbox/termbox.h"
+#include "termbox2.h"
 
 
 class Canvas {
